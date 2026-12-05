@@ -36,9 +36,11 @@
     <span style="font-size: 12px; background: #3c4043; padding: 4px 8px; border-radius: 4px; color: #fbbc04;">SUPERVISADO</span>
   </h2>
   
-  <label><b>Tu Nombre y Apellido Completo:</b></label>
-  <input type="text" id="studentName" placeholder="Ej. María Gómez Pérez">
-
+  <label><b>Apellidos, nombres:</b></label>
+  <input type="text" id="studentName" placeholder="Ej. Gómez Pérez, Maria Pia">
+  <label><b>Clave de acceso:</b></label>
+  <input type="password" id="studentKey" placeholder="Clave" autocomplete="off">
+  
   <div class="camera-container" id="camBox">
     <div class="cam-placeholder" id="camPlaceholder">📷 Cámara en espera.<br>Se activará al iniciar la evaluación.</div>
     <video id="webcamVideo" autoplay playsinline muted></video>
@@ -58,7 +60,7 @@
   let evaluacionFinalizada = false;   // evita reentradas
 let envioFinalHecho = false;        // evita doble envío final
   
-  const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyem3Tkewpj91TFZfhT3SWfsNTUuUGAKDjweF0THDuIy3vrGZobLZj69btZQebO6f7H/exec"; 
+  const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwm3VfILfLyOV8T6BDF3kmyqu_tC7FriJtoXFvNqf8341XzxvBq6hjOhd9ze018dKg/exec"; 
   const DURACION_SEGUNDOS = 25 * 60;
   
   let studentId = "EST-" + Math.floor(100000 + Math.random() * 900000);
@@ -68,9 +70,33 @@ let envioFinalHecho = false;        // evita doble envío final
   let timeLeft = DURACION_SEGUNDOS;
   let timerInterval, syncInterval;
 
+async function verificarClave(clave) {
+  try {
+    const res  = await fetch(SCRIPT_URL, {
+      method: "POST",
+      body: JSON.stringify({ action: "validar", clave: clave })
+    });
+    const data = await res.json();
+    return data.status === "OK";
+  } catch (e) {
+    return false;
+  }
+}
+  
   async function iniciarEvaluacion() {
     const nombre = document.getElementById("studentName").value.trim();
+    const clave  = document.getElementById("studentKey").value.trim();
+    
     if (!nombre) return alert("Por favor, escribe tu nombre completo antes de iniciar.");
+    if (!clave)  return alert("Escribe la clave de acceso.");
+
+    // 🔑 Verificar clave ANTES de encender cámara/micrófono
+  document.getElementById("statusText").innerText = "Verificando clave...";
+  const ok = await verificarClave(clave);
+  if (!ok) {
+    document.getElementById("statusText").innerText = "";
+    return alert("❌ Clave incorrecta. Pídesela a tu profesor.");
+  }
     
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) return alert("Usa Google Chrome o Microsoft Edge para esta evaluación.");

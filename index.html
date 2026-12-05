@@ -58,7 +58,7 @@
   let evaluacionFinalizada = false;   // evita reentradas
 let envioFinalHecho = false;        // evita doble envío final
   
-  const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyX23q4whDaPjRYXgfGTyZWTz_CC2_NlSbMWs6dpuKCou8rrsYlC3ADUAVrwaNWm0rK/exec"; 
+  const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyem3Tkewpj91TFZfhT3SWfsNTUuUGAKDjweF0THDuIy3vrGZobLZj69btZQebO6f7H/exec"; 
   const DURACION_SEGUNDOS = 25 * 60;
   
   let studentId = "EST-" + Math.floor(100000 + Math.random() * 900000);
@@ -149,7 +149,10 @@ let envioFinalHecho = false;        // evita doble envío final
     .then(res => res.json())
     .then(data => {
       if (data.status === "DETENIDO") finalizarEvaluacion("El profesor ha detenido tu sesión.");
-    }).catch(err => console.log("Sincronizando..."));
+    }).catch(err => {
+  console.error("Fallo envío:", err);
+  // opcional: mostrar en statusText
+});
   }
 
 function finalizarEvaluacion(motivo) {

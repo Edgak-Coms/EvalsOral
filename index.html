@@ -55,6 +55,9 @@
 </div>
 
 <script>
+  let evaluacionFinalizada = false;   // evita reentradas
+let envioFinalHecho = false;        // evita doble envío final
+  
   const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyX23q4whDaPjRYXgfGTyZWTz_CC2_NlSbMWs6dpuKCou8rrsYlC3ADUAVrwaNWm0rK/exec"; 
   const DURACION_SEGUNDOS = 25 * 60;
   
@@ -126,7 +129,14 @@
       box.scrollTop = box.scrollHeight;
     };
 
-    recognition.onend = () => { if (isRecording) recognition.start(); };
+    recognition.onend = () => {
+  if (isRecording) {
+    try { recognition.start(); } catch (e) {}
+  } else if (evaluacionFinalizada && !envioFinalHecho) {
+    envioFinalHecho = true;
+    enviarFinal();
+  }
+};
     recognition.start();
   }
 
@@ -142,20 +152,85 @@
     }).catch(err => console.log("Sincronizando..."));
   }
 
-  function finalizarEvaluacion(motivo) {
-    if (!isRecording) return;
-    isRecording = false;
-    clearInterval(timerInterval);
-    clearInterval(syncInterval);
-    if (recognition) recognition.stop();
-    if (videoStream) videoStream.getTracks().forEach(track => track.stop());
-    
-    document.getElementById("recBadge").style.display = "none";
-    document.getElementById("camBox").style.borderColor = "#34a853";
-    enviarDatos();
-    document.getElementById("btnStop").style.display = "none";
-    document.getElementById("statusText").innerHTML = `<b style="color:#81c995">✅ Evaluación terminada (${motivo}). Ya puedes cerrar esta ventana.</b>`;
+function finalizarEvaluacion(motivo) {
+  if (evaluacionFinalizada) return;   // ya estaba finalizada, no hacer nada
+  if (!isRecording) return;           // nunca se inició, no hay nada que cerrar
+
+  evaluacionFinalizada = true;
+  isRecording = false;
+
+  clearInterval(timerInterval);
+  clearInterval(syncInterval);
+
+  // 1. Congelar la UI inmediatamente (antes de cualquier espera)
+  document.getElementById("recBadge").style.display = "none";
+  document.getElementById("camBox").style.borderColor = "#34a853";
+  document.getElementById("btnStop").style.display = "none";
+  document.getElementById("statusText").innerHTML =
+    `<b style="color:#81c995">✅ Evaluación terminada (${motivo}).<br>Esta ventana ha sido bloqueada. Ya puedes cerrarla.</b>`;
+
+  bloquearUI();
+
+  // 2. Detener cámara y reconocimiento
+  if (videoStream) videoStream.getTracks().forEach(t => t.stop());
+  if (recognition) { try { recognition.stop(); } catch (e) {} }
+
+  // 3. Red de seguridad: si onend no dispara, enviamos a los 700ms
+  setTimeout(() => {
+    if (!envioFinalHecho) {
+      envioFinalHecho = true;
+      enviarFinal();
+    }
+  }, 700);
+}
+function bloquearUI() {
+  // Deshabilitar inputs, botones, textareas y selects
+  document.querySelectorAll("input, button, textarea, select").forEach(el => {
+    el.disabled = true;
+    el.setAttribute("aria-disabled", "true");
+    el.style.pointerEvents = "none";
+    el.style.opacity = "0.55";
+    el.style.cursor = "not-allowed";
+  });
+
+  // Bloquear clics/scroll sobre la tarjeta
+  const card = document.querySelector(".card");
+  if (card) {
+    card.style.pointerEvents = "none";
   }
+
+  // Quitar el foco de lo que estuviera activo
+  if (document.activeElement && document.activeElement.blur) {
+    document.activeElement.blur();
+  }
+
+  // Bloquear teclado (excepto atajos del navegador)
+  document.addEventListener("keydown", function (e) {
+    const fkeys = ["F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F12"];
+    if (fkeys.includes(e.key) || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+  }, true);
+
+  // Bloquear pegar / arrastrar
+  document.addEventListener("paste",    e => e.preventDefault(), true);
+  document.addEventListener("dragover", e => e.preventDefault(), true);
+
+  // Sin selección de texto
+  document.body.style.userSelect = "none";
+  document.body.style.webkitUserSelect = "none";
+}
+ function enviarFinal() {
+  const nombre  = document.getElementById("studentName").value.trim();
+  const payload = JSON.stringify({ id: studentId, nombre, texto: finalTranscript });
+
+  // sendBeacon sobrevive aunque el alumno cierre la pestaña
+  if (navigator.sendBeacon && navigator.sendBeacon(SCRIPT_URL, payload)) return;
+
+  // Fallback
+  fetch(SCRIPT_URL, { method: "POST", body: payload }).catch(err => {
+    console.error("Envío final falló:", err);
+  });
+} 
 </script>
 </body>
 </html>
